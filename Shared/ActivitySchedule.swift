@@ -22,9 +22,12 @@ enum ActivitySchedule {
     static func registerBoundary(_ date: Date, id: UUID) throws {
         let calendar = Calendar.current
         let fields: Set<Calendar.Component> = [.era, .year, .month, .day, .hour, .minute, .second]
+        // Register an interval already in progress. Its end callback can reconcile shields
+        // on the next device use, including after a long period with the phone locked.
+        let start = Date().addingTimeInterval(-15 * 60)
         let schedule = DeviceActivitySchedule(
-            intervalStart: calendar.dateComponents(fields, from: date),
-            intervalEnd: calendar.dateComponents(fields, from: date.addingTimeInterval(1800)),
+            intervalStart: calendar.dateComponents(fields, from: start),
+            intervalEnd: calendar.dateComponents(fields, from: date),
             repeats: false
         )
         try DeviceActivityCenter().startMonitoring(boundary(id), during: schedule)
