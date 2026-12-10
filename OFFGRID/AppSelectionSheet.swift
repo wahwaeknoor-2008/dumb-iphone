@@ -3,45 +3,47 @@ import SwiftUI
 
 struct AppSelectionSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @Binding var selection: FamilyActivitySelection
+    @State private var draft: FamilyActivitySelection
+    let essentials: Bool
+    let onSave: (FamilyActivitySelection) -> Bool
 
-    private let accent = Color(red: 0.77, green: 0.95, blue: 0.45)
+    init(selection: FamilyActivitySelection, essentials: Bool, onSave: @escaping (FamilyActivitySelection) -> Bool) {
+        _draft = State(initialValue: selection)
+        self.essentials = essentials
+        self.onSave = onSave
+    }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "info.circle.fill")
-                        .foregroundStyle(accent)
-                    Text("This picker shows apps and websites available to the device. The iOS Simulator may show categories but no individual apps. Use your physical iPhone to select your installed essentials.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.thinMaterial)
-
-                FamilyActivityPicker(selection: $selection)
+                Text(essentials
+                     ? "Choose individual apps and sites that should always stay available. Include communication, medical and authentication apps you rely on."
+                     : "Choose distractions to shield. Expand a category to select individual apps.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                #if targetEnvironment(simulator)
+                Text("Use a physical iPhone to see your installed apps in Apple’s picker.")
+                    .font(.footnote)
+                    .padding([.horizontal, .bottom])
+                #endif
+                FamilyActivityPicker(selection: $draft)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .navigationTitle("What stays available")
+            .navigationTitle(essentials ? "Essential apps" : "Block list")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
+                    Button("Cancel", role: .cancel) { dismiss() }
                 }
-
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        dismiss()
+                    Button("Save") {
+                        if onSave(draft) { dismiss() }
                     }
-                    .fontWeight(.semibold)
+                    .disabled(essentials && !draft.categoryTokens.isEmpty)
                 }
             }
         }
-        .preferredColorScheme(.dark)
     }
 }
