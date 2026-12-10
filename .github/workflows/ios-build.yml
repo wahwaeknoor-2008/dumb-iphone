@@ -26,3 +26,18 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO \
             build
+
+      - name: Check recurring schedule boundaries
+        run: |
+          swiftc Shared/FocusSchedule.swift Tests/ScheduleChecks.swift -o "$RUNNER_TEMP/offgrid-schedule-checks"
+          "$RUNNER_TEMP/offgrid-schedule-checks"
+
+      - name: Build OFFGRID for iPhone without signing
+        run: |
+          xcodebuild \
+            -project OFFGRID.xcodeproj \
+            -scheme OFFGRID \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
