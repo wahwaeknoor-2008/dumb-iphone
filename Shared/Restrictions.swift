@@ -16,6 +16,10 @@ enum RestrictionPolicy {
         var essentialApps = Set<ApplicationToken>()
         var essentialWebsites = Set<WebDomainToken>()
 
+        var hasShields: Bool {
+            !categories.isEmpty || !apps.subtracting(essentialApps).isEmpty || !websites.subtracting(essentialWebsites).isEmpty
+        }
+
         var fits: Bool {
             apps.count <= limit && categories.count <= limit && websites.count <= limit
                 && essentialApps.count < limit && essentialWebsites.count < limit
@@ -81,7 +85,7 @@ enum FocusStorage {
               let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
         else { throw Failure.unavailable }
 
-        let lock = open(folder.appendingPathComponent("focus.lock").path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+        let lock = open(folder.appendingPathComponent("focus.lock").path, O_CREAT | O_RDWR, mode_t(S_IRUSR | S_IWUSR))
         guard lock >= 0 else { throw Failure.lockFailed }
         defer { close(lock) }
         while flock(lock, LOCK_EX) != 0 {

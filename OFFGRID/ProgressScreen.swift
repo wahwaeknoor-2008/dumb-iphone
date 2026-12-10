@@ -53,22 +53,27 @@ struct ProgressScreen: View {
                 #if targetEnvironment(simulator)
                 Text("Screen Time reports require a physical iPhone.").foregroundStyle(.secondary)
                 #else
-                if let start = Calendar.current.date(byAdding: .day, value: -13, to: .now) {
-                    DeviceActivityReport(
-                        .offGridUsage,
-                        filter: DeviceActivityFilter(
-                            segment: .daily(during: DateInterval(start: Calendar.current.startOfDay(for: start), end: .now)),
-                            devices: .init([.iPhone])
-                        )
-                    )
-                    .frame(height: 292)
-                }
+                usageReport
                 #endif
             } else {
                 Text("Enable Screen Time in Settings to see iPhone usage.").foregroundStyle(.secondary)
             }
         }
         .offGridPanel()
+    }
+
+    @ViewBuilder
+    private var usageReport: some View {
+        if let start = Calendar.current.date(byAdding: .day, value: -13, to: .now) {
+            DeviceActivityReport(
+                .offGridUsage,
+                filter: DeviceActivityFilter(
+                    segment: .daily(during: DateInterval(start: Calendar.current.startOfDay(for: start), end: .now)),
+                    devices: .init([.iPhone])
+                )
+            )
+            .frame(height: 292)
+        }
     }
 
     private var recentSessions: some View {

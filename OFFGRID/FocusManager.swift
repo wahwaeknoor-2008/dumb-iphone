@@ -83,10 +83,12 @@ final class FocusManager: ObservableObject {
             guard !mode.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw InputError("Give your mode a name.")
             }
+            guard state.session?.modeID != mode.id else { throw InputError("End the current session before editing this mode.") }
             let previous = state.modes.first { $0.id == mode.id }
             guard previous != nil || state.modes.count < 12 else { throw InputError("You can save up to 12 modes.") }
             if let schedule = mode.schedule {
-                guard !mode.blocked.isEmpty, !schedule.days.isEmpty, schedule.duration >= 15 else {
+                let rules = RestrictionPolicy.rules(for: [mode], essentials: state.essentials)
+                guard rules.hasShields, !schedule.days.isEmpty, schedule.duration >= 15 else {
                     throw InputError("Scheduled modes need a block list, at least one day and a window of 15 minutes or longer.")
                 }
             }
@@ -101,13 +103,12 @@ final class FocusManager: ObservableObject {
                 try ActivitySchedule.register(schedule, for: mode.id)
             }
             do {
-                try commit { saved, now in
+                try commit { saved, _ in
                     if let index = saved.modes.firstIndex(where: { $0.id == mode.id }) {
                         saved.modes[index] = mode
                     } else {
                         saved.modes.append(mode)
                     }
-                    if mode.blocked.isEmpty, saved.session?.modeID == mode.id { saved.finishSession(at: now) }
                 }
             } catch {
                 if changedSchedule {
@@ -122,8 +123,8 @@ final class FocusManager: ObservableObject {
 
     func deleteMode(_ id: UUID) -> Bool {
         perform {
-            try commit { saved, now in
-                if saved.session?.modeID == id { saved.finishSession(at: now) }
+            guard state.session?.modeID != id else { throw InputError("End the current session before deleting this mode.") }
+            try commit { saved, _ in
                 saved.modes.removeAll { $0.id == id }
             }
             ActivitySchedule.removeObsolete(state)
@@ -146,7 +147,8 @@ final class FocusManager: ObservableObject {
         perform {
             try requireAccess()
             guard state.session == nil else { throw InputError("End your current session first.") }
-            guard !mode.blocked.isEmpty else { throw InputError("Add distracting apps or websites to this mode first.") }
+            let rules = RestrictionPolicy.rules(for: [mode], essentials: state.essentials)
+            guard rules.hasShields else { throw InputError("Add distractions outside your essentials list before starting.") }
             let now = Date()
             let end = Date(timeIntervalSince1970: ceil(now.addingTimeInterval(Double(minutes) * 60).timeIntervalSince1970))
             let session = FocusSession(modeID: mode.id, name: mode.name, startedAt: now, endsAt: end)
@@ -163,7 +165,11 @@ final class FocusManager: ObservableObject {
     func stopSession() {
         guard !requiresReflection || exitAvailableAt.map({ $0 <= Date() }) == true else { return }
         perform {
-            try commit { saved, now in saved.finishSession(at: now) }
+            try commit { saved, now in
+                saved.finishSession(at: now)
+                saved.unlock = nil
+                saved.request = nil
+            }
             ActivitySchedule.removeObsolete(state)
             exitAvailableAt = nil
         }

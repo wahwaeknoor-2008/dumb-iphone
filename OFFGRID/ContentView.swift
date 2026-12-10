@@ -10,6 +10,7 @@ struct ContentView: View {
     @State private var minutes = 25
     @State private var editor: FocusMode?
     @State private var essentialsOpen = false
+    @State private var showEssentialsAfterOnboarding = false
     @State private var reflectionOpen = false
     @State private var unlockOpen = false
     @State private var tab = Tab.focus
@@ -37,7 +38,9 @@ struct ContentView: View {
         }
         .tint(Color(uiColor: .label))
         .preferredColorScheme(theme == "Dark" ? .dark : theme == "Light" ? .light : nil)
-        .fullScreenCover(isPresented: Binding(get: { !onboarded }, set: { onboarded = !$0 })) {
+        .fullScreenCover(isPresented: Binding(get: { !onboarded }, set: { onboarded = !$0 }), onDismiss: {
+            if showEssentialsAfterOnboarding { essentialsOpen = true }
+        }) {
             onboarding
         }
         .sheet(item: $editor) { mode in
@@ -102,6 +105,7 @@ struct ContentView: View {
                         Button("Resume schedules", action: manager.resumeSchedules)
                             .buttonStyle(.bordered)
                     }
+                    FocusShortcutLinks()
                     Button("Release all OffGrid shields", action: manager.emergencyRelease)
                         .font(.footnote.weight(.semibold))
                         .frame(minHeight: 44)
@@ -128,8 +132,8 @@ struct ContentView: View {
                         .font(.headline)
                         .accessibilityAddTraits(.isHeader)
                     ViewThatFits(in: .horizontal) {
-                        HStack { countdown(session, now: now); Spacer(); ring(session, now: now) }
-                        VStack(alignment: .leading) { countdown(session, now: now); ring(session, now: now) }
+                        HStack { countdown(session); Spacer(); ring(session, now: now) }
+                        VStack(alignment: .leading) { countdown(session); ring(session, now: now) }
                     }
                     Button {
                         if manager.requiresReflection {
@@ -193,7 +197,7 @@ struct ContentView: View {
         }
     }
 
-    private func countdown(_ session: FocusSession, now: Date) -> some View {
+    private func countdown(_ session: FocusSession) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(timerInterval: session.startedAt...session.endsAt, countsDown: true)
                 .font(.system(.largeTitle, design: .monospaced).weight(.semibold))
@@ -284,6 +288,9 @@ struct ContentView: View {
                         Link("Open iOS Settings", destination: url)
                     }
                 }
+                Section("Focus tab") {
+                    NavigationLink("Manage shortcuts") { FocusShortcuts() }
+                }
                 Section("Appearance") {
                     Picker("Theme", selection: $theme) {
                         ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) }
@@ -331,8 +338,8 @@ struct ContentView: View {
                     Task {
                         if await manager.requestAuthorization() {
                             manager.errorMessage = nil
+                            showEssentialsAfterOnboarding = true
                             onboarded = true
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { essentialsOpen = true }
                         }
                     }
                 } label: {
