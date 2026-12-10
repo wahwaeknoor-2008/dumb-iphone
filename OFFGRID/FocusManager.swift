@@ -3,6 +3,7 @@ import DeviceActivity
 import FamilyControls
 import Foundation
 import ManagedSettings
+import UserNotifications
 
 @MainActor
 final class FocusManager: ObservableObject {
@@ -12,6 +13,7 @@ final class FocusManager: ObservableObject {
     @Published private(set) var ready = false
     @Published var errorMessage: String?
     @Published private(set) var exitAvailableAt: Date?
+    @Published private(set) var completionAlerts = UserDefaults.standard.bool(forKey: "offgrid.completionAlerts")
 
     private var authorizationObserver: AnyCancellable?
 
@@ -42,6 +44,7 @@ final class FocusManager: ObservableObject {
 
     func refresh() {
         status = AuthorizationCenter.shared.authorizationStatus
+        let previousSessionID = state.session?.id
         do {
             if isAuthorized {
                 state = try FocusStorage.update { saved, _ in
@@ -73,6 +76,9 @@ final class FocusManager: ObservableObject {
             ready = false
             errorMessage = error.localizedDescription
             RestrictionPolicy.store.clearAllSettings()
+        }
+        if let previousSessionID, state.session?.id != previousSessionID, !isAuthorized {
+            cancelAlert(for: previousSessionID)
         }
         // Clear shields from the prototype’s unnamed, broad allow-list store.
         ManagedSettingsStore().clearAllSettings()
@@ -159,17 +165,20 @@ final class FocusManager: ObservableObject {
                 ActivitySchedule.stop([ActivitySchedule.boundary(session.id)])
                 throw error
             }
+            scheduleAlert(for: session)
         }
     }
 
     func stopSession() {
         guard !requiresReflection || exitAvailableAt.map({ $0 <= Date() }) == true else { return }
+        let previous = state.session?.id
         perform {
             try commit { saved, now in
                 saved.finishSession(at: now)
                 saved.unlock = nil
                 saved.request = nil
             }
+            cancelAlert(for: previous)
             ActivitySchedule.removeObsolete(state)
             exitAvailableAt = nil
         }
@@ -186,6 +195,7 @@ final class FocusManager: ObservableObject {
     }
 
     func emergencyRelease() {
+        let previous = state.session?.id
         let success = perform {
             try commit { saved, now in
                 saved.finishSession(at: now)
@@ -201,6 +211,7 @@ final class FocusManager: ObservableObject {
             RestrictionPolicy.store.clearAllSettings()
             ManagedSettingsStore().clearAllSettings()
         }
+        cancelAlert(for: previous)
         exitAvailableAt = nil
     }
 
@@ -250,6 +261,42 @@ final class FocusManager: ObservableObject {
                 || state.unlock.map({ $0.expiresAt <= now }) == true
                 || state.request.map({ $0.createdAt.addingTimeInterval(600) <= now }) == true else { return }
         refresh()
+    }
+
+    func setCompletionAlerts(_ enabled: Bool) async {
+        let center = UNUserNotificationCenter.current()
+        if enabled {
+            do {
+                guard try await center.requestAuthorization(options: [.alert, .sound]) else {
+                    errorMessage = "Notifications are disabled. You can allow them in iOS Settings."
+                    return
+                }
+                completionAlerts = true
+                if let session = state.session { scheduleAlert(for: session) }
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        } else {
+            completionAlerts = false
+            cancelAlert(for: state.session?.id)
+        }
+        UserDefaults.standard.set(completionAlerts, forKey: "offgrid.completionAlerts")
+    }
+
+    private func scheduleAlert(for session: FocusSession) {
+        guard completionAlerts, session.endsAt > Date() else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Focus session complete"
+        content.body = session.name
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, session.endsAt.timeIntervalSinceNow), repeats: false)
+        let request = UNNotificationRequest(identifier: session.id.uuidString, content: content, trigger: trigger)
+        UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
+    }
+
+    private func cancelAlert(for id: UUID?) {
+        guard let id else { return }
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id.uuidString])
     }
 
     private func requireAccess() throws {

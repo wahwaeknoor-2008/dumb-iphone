@@ -291,6 +291,12 @@ struct ContentView: View {
                 Section("Focus tab") {
                     NavigationLink("Manage shortcuts") { FocusShortcuts() }
                 }
+                Section("Notifications") {
+                    Toggle("Timed session completion", isOn: Binding(
+                        get: { manager.completionAlerts },
+                        set: { enabled in Task { await manager.setCompletionAlerts(enabled) } }
+                    ))
+                }
                 Section("Appearance") {
                     Picker("Theme", selection: $theme) {
                         ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) }
